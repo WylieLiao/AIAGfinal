@@ -32,3 +32,7 @@ cargo run --locked -- serve --transport streamable-http --port 8080
 | MOODLE_READ_ONLY | 預設 true |
 
 設定 MCP_CLOUD_HOST 後，容器監聽 0.0.0.0 並使用無狀態 Streamable HTTP。用戶端向 `https://<服務主機名稱>/mcp` 發出請求，並帶上以服務根網址為 audience 的 Google ID Token。一般聊天用戶端若無法提供 Google ID Token，需要另行整合授權機制。
+
+### ChatGPT 與 Claude
+
+使用 [OAuth 入口](oauth-gateway/README.md) 連接上述私有 Cloud Run 服務。請把入口網址加上 `/mcp` 填入平台，並使用 OAuth 動態用戶端註冊。不要將後端改為允許匿名存取。
