@@ -66,12 +66,39 @@ async fn serve(http_port: Option<u16>) -> Result<(), Box<dyn std::error::Error>>
             StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
         };
 
-        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+        use std::net::Ipv4Addr;
+
+        let cloud_host = std::env::var("MCP_CLOUD_HOST").ok();
+        let (ip, port) = if let Some(host) = &cloud_host {
+            if !host.ends_with(".run.app")
+                || !host
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-')
+            {
+                return Err("MCP_CLOUD_HOST must be a Cloud Run hostname".into());
+            }
+            (
+                Ipv4Addr::UNSPECIFIED,
+                std::env::var("PORT")?.parse::<u16>()?,
+            )
+        } else {
+            (Ipv4Addr::LOCALHOST, port)
+        };
+        let listener = tokio::net::TcpListener::bind((ip, port)).await?;
         let addr = listener.local_addr()?;
-        let config = StreamableHttpServerConfig::default().with_allowed_origins([
-            format!("http://{addr}"),
-            format!("http://localhost:{}", addr.port()),
-        ]);
+        let mut config = StreamableHttpServerConfig::default();
+        if let Some(host) = cloud_host {
+            // Requests can reach different instances or follow a cold start.
+            config.legacy_session_mode = false;
+            config = config
+                .with_allowed_origins([format!("https://{host}")])
+                .with_allowed_hosts([host]);
+        } else {
+            config = config.with_allowed_origins([
+                format!("http://{addr}"),
+                format!("http://localhost:{}", addr.port()),
+            ]);
+        }
         let service = StreamableHttpService::new(
             move || Ok(server.clone()),
             Arc::new(LocalSessionManager::default()),

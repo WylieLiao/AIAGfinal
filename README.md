@@ -18,3 +18,17 @@ cargo run --locked -- serve --transport streamable-http --port 8080
 所有連線共用伺服器的 Moodle 帳號。建議先設定 MOODLE_READ_ONLY=true。端點只監聽 IPv4 本機回送位址，沒有獨立登入驗證，請勿直接轉發至公網。雲端部署需另行設定身分驗證及 HTTPS。
 
 執行 `cargo test --locked --test streamable_http` 可在不連接 Moodle 的情況下測試握手與工具清單。
+
+### Cloud Run 容器
+
+在 moodle-mcp 目錄以 `docker build --platform linux/amd64 -t aiag-moodle-mcp:cloudrun .` 建置。映像不內含帳號或 Token。Cloud Run 服務需啟用 IAM 呼叫者驗證，僅授權可信任的呼叫者，所有人會共用同一組 Moodle 憑證。
+
+| 設定 | 值 |
+| --- | --- |
+| MCP_CLOUD_HOST | Cloud Run 服務的完整主機名稱，結尾為 .run.app，不含 https:// 和路徑 |
+| PORT | 由 Cloud Run 注入 |
+| MOODLE_URL | Moodle 的 HTTPS 首頁網址 |
+| MOODLE_TOKEN | 透過 Secret Manager 注入，僅授權服務帳戶存取指定密鑰 |
+| MOODLE_READ_ONLY | 預設 true |
+
+設定 MCP_CLOUD_HOST 後，容器監聽 0.0.0.0 並使用無狀態 Streamable HTTP。用戶端向 `https://<服務主機名稱>/mcp` 發出請求，並帶上以服務根網址為 audience 的 Google ID Token。一般聊天用戶端若無法提供 Google ID Token，需要另行整合授權機制。
