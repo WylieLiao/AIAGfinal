@@ -1,0 +1,3 @@
+# Windows 上 checkout 也保持 LF，否則 Dockerfile 的續行與 shell 腳本會壞掉。
+Dockerfile text eol=lf
+*.sh text eol=lf

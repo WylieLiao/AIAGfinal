@@ -1,0 +1,11 @@
+target/
+.git/
+.env
+.env.*
+.secrets/
+site/
+docs/
+i18n/
+assets/
+*.md
+*mcp.json

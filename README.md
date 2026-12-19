@@ -1,182 +1,72 @@
-<p align="center">
-  <img src="assets/moodle-mcp-banner.png" alt="moodle-mcp hero banner" width="100%">
-</p>
+# Cloud Moodle MCP：讓 AI Agent 安全地操作 Moodle 與 Google Calendar
 
-<p align="center">
-  <a href="https://github.com/G36maid/moodle-mcp/actions/workflows/ci.yml"><img src="https://github.com/G36maid/moodle-mcp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://codecov.io/gh/G36maid/moodle-mcp"><img src="https://img.shields.io/codecov/c/github/G36maid/moodle-mcp" alt="Codecov"></a>
-  <a href="https://github.com/G36maid/moodle-mcp/releases/latest"><img src="https://img.shields.io/github/v/release/G36maid/moodle-mcp?include_prereleases" alt="Release"></a>
-  <a href="https://crates.io/crates/moodle-mcp"><img src="https://img.shields.io/crates/v/moodle-mcp" alt="crates.io"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/rust-1.88%2B-orange.svg" alt="Rust"></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/protocol-MCP%20stdio-6C5CE7" alt="MCP"></a>
-  <a href="https://github.com/G36maid/moodle-mcp/actions/workflows/release.yml"><img src="https://github.com/G36maid/moodle-mcp/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-</p>
+資訊安全期末專題。我們以開源專案 [G36maid/moodle-mcp](https://github.com/G36maid/moodle-mcp)（MIT 授權）為基礎，把原本只能在本機用 stdio 執行的 Moodle MCP Server，擴充成**部署在 Google Cloud Run、透過 Streamable HTTP 連線、有 OAuth 身分驗證、能同步 Google Calendar** 的雲端服務。
 
-<p align="center">
-  <b>English</b> |
-  <a href="i18n/README.zh-TW.md">繁體中文</a> |
-  <a href="i18n/README.zh-CN.md">简体中文</a> |
-  <a href="i18n/README.ja.md">日本語</a> |
-  <a href="i18n/README.es.md">Español</a> |
-  <a href="i18n/README.de.md">Deutsch</a> |
-  <a href="i18n/README.pt-BR.md">Português</a> |
-  <a href="i18n/README.fr.md">Français</a>
-</p>
+最終展示：對 AI 說一句
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server that lets
-LLM agents **use a real Moodle LMS** — read courses, fetch assignment PDFs,
-write code, upload and submit — through a single static binary.
+> 幫我查詢下週的 Moodle 作業，並加入 Google Calendar
 
-mcp-name: io.github.G36maid/moodle-mcp
+AI 就會透過我們的 MCP Server 自己查作業、建立行事曆事件，而且重複執行不會建出重複的事件。
 
-Built in Rust on the official MCP SDK ([`rmcp`](https://crates.io/crates/rmcp)).
-Verified live against Moodle 3.7, 4.5 and 5.2; designed for **3.7 → 5.x**.
+## 這個專題的資安重點
 
-## ✅ Why
+把 MCP Server 搬上雲端後，原本「只有我自己的電腦能用」的前提消失了。我們要回答的問題是：
 
-A generic chatbot has no way into your Moodle, so every study task stays
-manual — five browser tabs to answer *"what's due this week?"*, PDFs
-re-uploaded by hand, forums and grades copy-pasted one page at a time.
+1. **別人能不能連進來**，讀到我的 Moodle 資料？（OAuth、token audience 驗證）
+2. **A 使用者能不能讀到 B 的資料**？（多使用者隔離、session 綁定）
+3. **Moodle token 和 Google token 外洩的風險**怎麼降到最低？（加密儲存、最小權限、不轉送 token）
+4. **作業內容裡藏的 prompt injection** 能不能讓 AI 亂建行事曆或做寫入動作？（窄介面工具、雲端唯讀模式）
 
-moodle-mcp signs the agent in as you. 20 typed tools cover the full student
-journey, and the agent chains them by itself — without ever opening a
-browser:
+每一項都會用「攻擊示範 → 防禦 → 再測一次」的方式驗證，結果寫在 [資安測試計畫](docs/project/SECURITY_TESTS.md)。
 
-- **Batteries included** — document conversion, HTML → markdown, an auth CLI
-  and an opt-in escape hatch in one binary: no plugins, no helper scripts,
-  no second runtime
-- **Agent-native** — tools take and return local file paths instead of
-  base64; every result embeds the IDs for the next call; errors are
-  plain-language and suggest the fix
-- **Safe by default** — write tools confirm with you first, submissions stay
-  drafts until you say so; quiz-taking is intentionally not provided
-- **Version-adaptive** — verified against Moodle 3.7 and designed for
-  4.x/5.x; response differences between versions are absorbed automatically
-- **One static binary** — no runtime dependencies
+## 文件導覽
 
-## 🚀 Quick start
-
-Needs a Moodle 3.7 → 5.x account on a site that allows the mobile-app web
-service (most do — see
-[prerequisites](https://moodle.ntnu.cc/docs/getting-started.html#prerequisites)).
-
-```bash
-# 1. Install
-cargo install moodle-mcp        # or a prebuilt binary / one-click .mcpb — no Rust needed
-
-# 2. Log in once — stores the credential; nothing to paste anywhere
-moodle-mcp auth
-
-# 3. Connect your client (Claude Code shown; Codex/OpenCode/pi below)
-claude mcp add moodle -- /path/to/moodle-mcp
-
-# 4. Open a chat and ask:
-#    "What's due in the next two weeks? Plan my studying around it."
-```
-
-The same binary is also a CLI over the same tools — for shell-driven
-agents, cron jobs, and pipes:
-
-```bash
-moodle-mcp get-schedule --days 14 | jq '.events[] | .name'
-moodle-mcp init        # install the agent skill (SKILL.md) for CLI-aware agents
-```
-
-Or paste this into your agent and let it do every step (it will open
-`moodle-mcp auth` in its terminal — type your school credentials there):
-
-```text
-Set up moodle-mcp (github.com/G36maid/moodle-mcp): read docs/src/installation.md
-and docs/src/configuration.md from the repo's main branch first. Then install
-the binary for my platform, run `moodle-mcp auth` in the terminal so I can
-type my school credentials when it prompts, and register the server in your
-own MCP config using the snippet for your harness. Never store or repeat my
-credentials; ask before anything global.
-```
-
-Prebuilt binaries, SSO login, config snippets for every client, and the
-full environment-variable reference:
-[Installation](https://moodle.ntnu.cc/docs/installation.html) ·
-[Getting Started](https://moodle.ntnu.cc/docs/getting-started.html) ·
-[Configuration](https://moodle.ntnu.cc/docs/configuration.html)
-
-## 💬 What the agent can do
-
-All of these work with no further setup — the agent discovers the tools
-from their descriptions and chains them itself:
-
-| You say | The agent chains |
+| 文件 | 內容 |
 |---|---|
-| *"Finish my Information Security HW1: read the assignment brief and the attached PDF, work through the problems, and submit a draft."* | `get_assignment` (brief + attachments) → `fetch_file` (PDF → markdown, math included) → solves it → writes the answer file → `upload_file` → `submit_assignment` → `get_assignment` (verify submitted ✓) |
-| *"Based on upcoming deadlines and course materials, build me a complete study plan for the next two weeks."* | `get_schedule` (all deadlines) → `get_course_overview` per course → day-by-day plan balanced against due dates |
-| *"I missed what happened in Data Communication this week — catch me up, including the announcements forum."* | `get_notifications` + `get_forum_discussions` → `get_discussion_posts` → synthesized weekly digest |
-| *"Prep me for the Software Engineering quiz: what did the teacher post about it?"* | `get_course_overview` (quiz entry) → `get_assignment` (requirements) → related forum threads |
+| [docs/project/PLAN.md](docs/project/PLAN.md) | **完整規劃**：架構、七大工作項目的設計、時程、分工、風險 |
+| [docs/project/TASKS.md](docs/project/TASKS.md) | 拆好的工作清單，可以直接開成 GitHub Issues |
+| [docs/project/SECURITY_TESTS.md](docs/project/SECURITY_TESTS.md) | 威脅模型與資安測試案例 |
+| [docs/project/DEPLOY.md](docs/project/DEPLOY.md) | Docker 與 Cloud Run 部署步驟 |
+| [docs/project/DEMO.md](docs/project/DEMO.md) | 期末展示腳本 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 組員合作流程：分支、PR、commit 規則 |
+| [README.upstream.md](README.upstream.md) | 原專案的 README（工具清單、本機用法） |
+| [AGENTS.md](AGENTS.md) | 原專案的程式規範，改程式前必讀 |
 
-## 🔄 How the agent works
+## 目前進度
 
-The tools mirror how you navigate Moodle — each level's output embeds the
-IDs for the next:
+| 開發項目 | 處理方式 | 狀態 |
+|---|---|---|
+| Moodle API 串接 | ✅ 沿用原專案 | 完成 |
+| MCP Tools（課程、作業、公告、教材、成績） | ✅ 沿用原專案 | 完成 |
+| MCP 基礎架構（rmcp） | ✅ 沿用原專案 | 完成 |
+| Streamable HTTP 遠端傳輸 | 🟡 擴充 | 未開始 |
+| Docker 容器化 | 🟡 已附 Dockerfile 草稿 | 等 HTTP 模式完成 |
+| Google Cloud Run 部署 | 🔴 新增 | 未開始 |
+| OAuth 遠端身分驗證 | 🔴 新增 | 未開始 |
+| 多使用者資料隔離 | 🔴 新增 | 未開始 |
+| Google Calendar 整合與去重 | 🔴 新增 | 未開始 |
+| 系統整合與資安測試 | 🔴 自行完成 | 未開始 |
 
-```mermaid
-flowchart TD
-    Q["💬 prompt (intent only)"] --> LC["list_courses(search?)<br/>find the course"]
-    LC --> OV["get_course_overview(course_id)<br/>markdown map: sections · files ·<br/>assignments · quizzes · forums · grades"]
-    OV --> FD["get_forum_discussions(forum_id)<br/>→ get_discussion_posts(discussion_id)"]
-    OV --> AS["get_assignment(assignment_id)<br/>brief · attachments · submission · grade"]
-    AS --> FF["fetch_file(url)<br/>assignment PDF → readable markdown"]
-    FF --> WK["agent works:<br/>answers · code · report on disk"]
-    WK --> UP["upload_file(path, filename)<br/>solution → draft area → item_id"]
-    UP --> SB["submit_assignment(assignment_id, item_id?, finalize?)<br/>save draft or turn in"]
-    SB --> VF["get_assignment<br/>verify: submitted ✓ files ✓"]
-    OV --> SC["get_schedule(time window)<br/>deadlines → study plan"]
-    OV --> GR["get_grades(course_id)<br/>graded items + feedback"]
-```
+## 快速開始（開發環境）
 
-Everything the dedicated tools don't cover is reachable through the
-`call_ws_function` + `list_ws_functions` escape hatch — full coverage of the
-~350 functions a typical token can call (20 + 2 = 22 in total; the escape
-hatch is opt-in via `MOODLE_ENABLE_WS_FUNCTION=true`).
-
-## 📚 Documentation
-
-Full documentation lives at **[moodle.ntnu.cc/docs](https://moodle.ntnu.cc/docs/)** (mdBook —
-`mdbook serve docs` to read locally):
-
-| Page | Contents |
-|---|---|
-| [Getting Started](https://moodle.ntnu.cc/docs/getting-started.html) | from zero to the first prompt; no MCP experience assumed |
-| [Installation](https://moodle.ntnu.cc/docs/installation.html) | prebuilt binaries, cargo, from source |
-| [Configuration](https://moodle.ntnu.cc/docs/configuration.html) | every environment variable; config snippets for Claude Code, Codex, OpenCode, and pi |
-| [Tools](https://moodle.ntnu.cc/docs/tools.html) | the full 22-tool reference and the ID flow between them |
-| [Security & Authentication](https://moodle.ntnu.cc/docs/security.html) | token lifecycle, transport and write safety |
-| [Changelog](https://moodle.ntnu.cc/docs/changelog.html) | release notes, version by version |
-| [Development](https://moodle.ntnu.cc/docs/development.html) | architecture tour, tests, release process |
-| [About](https://moodle.ntnu.cc/docs/about.html) | what moodle-mcp, MCP, and Moodle are |
-
-## 🧰 Development
+需要：[Rust 1.88+](https://rustup.rs/)、Git、Docker Desktop（部署階段才需要）。
 
 ```bash
-cargo test                 # unit + wiremock integration + MCP protocol tests
-cargo clippy --all-targets
-cargo fmt -- --check
-cargo build --release
+git clone <我們的 repo 網址>
+cd <repo>
+cargo build
+cargo test          # 全部離線測試，不需要真的 Moodle
 ```
 
-Project documentation lives in [`docs/`](https://moodle.ntnu.cc/docs/) — mdBook,
-formatted with Prettier (see `docs/README.md`); preview with
-`mdbook serve docs`.
+本機試用原本的 stdio 版本（需要自己的 Moodle token）：
 
-The landing page lives in [`site/`](site/) — Astro 7 + TypeScript
-(`cd site && npm install && npm run dev`, build with `npm run build`).
+```bash
+cargo run -- auth   # 互動式登入，token 存在本機
+cargo run -- whoami # 確認連線
+```
 
-## 🔐 Security
+> ⚠️ **絕對不要把 Moodle token、Google OAuth client secret、`.env` commit 進 repo。** `.gitignore` 已經擋掉常見檔名，但 commit 前請再看一次 `git status`。
 
-Use **HTTPS** — the token travels with every request. It never appears in
-tool output or errors, is only injected into same-site Moodle URLs, and
-write tools confirm with you before they act. Full details:
-[Security & Authentication](https://moodle.ntnu.cc/docs/security.html).
+## 授權
 
-## 📄 License
-
-MIT — see [LICENSE](LICENSE).
+原始程式碼版權屬於原作者 G36maid，以 MIT 授權釋出，見 [LICENSE](LICENSE)。我們新增的部分同樣採用 MIT 授權。

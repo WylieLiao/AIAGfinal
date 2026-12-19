@@ -20,3 +20,15 @@ docs/book/
 
 # playwright-cli session artifacts
 .playwright-cli/
+
+# --- 期末專題新增 ---
+# Google OAuth client secret 與 service account 金鑰
+client_secret*.json
+*service-account*.json
+*-sa-key.json
+# 自架測試 Moodle 的資料
+deploy/moodle-data/
+# 資安測試的輸出（可能含 token）
+tests/security/output/
+# 範本檔要能 commit
+!.env.example
